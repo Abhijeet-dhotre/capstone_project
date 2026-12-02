@@ -1,0 +1,16 @@
+# Secrets & environment
+.env
+.data_key
+.jwt_secret
+
+# Local database & SQLite WAL files
+conversations.db
+*.db
+*.db-wal
+*.db-shm
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/

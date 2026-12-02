@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeToy Parent Portal</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --accent: #0071e3;
+      --danger: #d93025;
+      --border: #e5e5ea;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header {
+      background: rgba(255,255,255,0.85); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .container { max-width: 960px; margin: 28px auto; padding: 0 18px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 22px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+    }
+    h2 { margin: 0 0 14px; font-size: 17px; }
+    input, select, button {
+      font-size: 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    input, select { width: 100%; margin-bottom: 10px; background: #fff; }
+    button {
+      background: var(--accent); color: #fff; border: none; font-weight: 500; cursor: pointer;
+    }
+    button.secondary { background: #e8e8ed; color: var(--text); }
+    button.danger { background: var(--danger); color: #fff; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500;
+      background: #eef4ff; color: #0b57d0;
+    }
+    .badge.flag { background: #fdecea; color: var(--danger); }
+    .msg { border-bottom: 1px solid var(--border); padding: 12px 0; }
+    .msg:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+    pre { white-space: pre-wrap; font-family: inherit; background: #fafafa; padding: 14px; border-radius: 10px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SafeToy Parent Portal</h1>
+    <div id="userBar" class="row hidden">
+      <span id="userEmail" class="muted"></span>
+      <button class="secondary" onclick="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Auth Card -->
+    <div id="authCard" class="card" style="max-width:420px; margin: 40px auto;">
+      <h2 id="authTitle">Parent Sign In</h2>
+      <input id="emailInput" type="email" placeholder="Parent email" />
+      <input id="passInput" type="password" placeholder="Password (min 8 chars)" />
+      <label id="consentRow" class="hidden" style="display:flex; gap:8px; align-items:flex-start; font-size:13px; margin-bottom:12px;">
+        <input id="consentCheck" type="checkbox" style="width:auto; margin-top:3px;" />
+        <span>I confirm I am the parent/guardian and consent to encrypted conversation logging (can be disabled anytime via Private Mode).</span>
+      </label>
+      <div id="authError" class="muted" style="color:var(--danger); margin-bottom:10px;"></div>
+      <div class="row">
+        <button id="authSubmitBtn" onclick="submitAuth()">Sign In</button>
+        <button class="secondary" onclick="toggleAuthMode()" id="authSwitchBtn">Create Account</button>
+      </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard" class="hidden">
+      <div class="card">
+        <h2>Pair a New SafeToy</h2>
+        <div class="row">
+          <input id="pinInput" placeholder="6-digit Claim PIN (on box)" style="flex:1; min-width:160px; margin:0;" />
+          <input id="nameInput" placeholder="Child's Toy Name (e.g. Aarav's Bot)" style="flex:1; min-width:180px; margin:0;" />
+          <button onclick="claimDevice()">Link Toy</button>
+        </div>
+        <div id="claimMsg" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Your Linked SafeToys</h2>
+        <div id="devicesList" class="muted">No toys linked yet.</div>
+      </div>
+
+      <div id="devicePanel" class="card hidden">
+        <div class="row" style="justify-content:space-between; margin-bottom:14px;">
+          <h2 id="activeDeviceTitle" style="margin:0;">Conversations</h2>
+          <div class="row">
+            <select id="voiceSelect" onchange="saveSettings()" style="width:auto; margin:0;">
+              <option value="female">Voice: Female (Ava)</option>
+              <option value="male">Voice: Male (Andrew)</option>
+            </select>
+            <label style="display:flex; align-items:center; gap:6px; font-size:13px;">
+              <input id="privateToggle" type="checkbox" onchange="saveSettings()" style="width:auto; margin:0;" />
+              Private Mode
+            </label>
+            <button class="secondary" onclick="loadReport()">AI Report</button>
+            <button class="danger" onclick="clearHistory()">Delete All</button>
+          </div>
+        </div>
+        <div id="reportBox" class="hidden" style="margin-bottom:16px;">
+          <pre id="reportText"></pre>
+        </div>
+        <div id="convList" class="muted">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let token = localStorage.getItem("st_token") || "";
+let userEmail = localStorage.getItem("st_email") || "";
+let isRegister = false;
+let activeDevice = null;
+
+function headers() {
+  return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
+}
+
+function toggleAuthMode() {
+  isRegister = !isRegister;
+  document.getElementById("authTitle").textContent = isRegister ? "Create Parent Account" : "Parent Sign In";
+  document.getElementById("authSubmitBtn").textContent = isRegister ? "Sign Up" : "Sign In";
+  document.getElementById("authSwitchBtn").textContent = isRegister ? "Have an account?" : "Create Account";
+  document.getElementById("consentRow").classList.toggle("hidden", !isRegister);
+  document.getElementById("authError").textContent = "";
+}
+
+async function submitAuth() {
+  const email = document.getElementById("emailInput").value.trim();
+  const password = document.getElementById("passInput").value;
+  const parental_consent = document.getElementById("consentCheck").checked;
+  const url = isRegister ? "/api/register" : "/api/login";
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, parental_consent })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById("authError").textContent = data.error || "Failed";
+    return;
+  }
+  token = data.token;
+  userEmail = data.email;
+  localStorage.setItem("st_token", token);
+  localStorage.setItem("st_email", userEmail);
+  showDashboard();
+}
+
+function logout() {
+  token = "";
+  localStorage.removeItem("st_token");
+  localStorage.removeItem("st_email");
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("userBar").classList.add("hidden");
+  document.getElementById("authCard").classList.remove("hidden");
+}
+
+async function showDashboard() {
+  document.getElementById("authCard").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+  document.getElementById("userBar").classList.remove("hidden");
+  document.getElementById("userEmail").textContent = userEmail;
+  await loadDevices();
+}
+
+async function loadDevices() {
+  const res = await fetch("/api/devices", { headers: headers() });
+  if (res.status === 401) return logout();
+  const list = await res.json();
+  const el = document.getElementById("devicesList");
+  if (!list.length) {
+    el.innerHTML = "No SafeToys linked yet. Enter a 6-digit PIN above.";
+    return;
+  }
+  el.innerHTML = list.map(d => `
+    <div class="row" style="justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--border);">
+      <div>
+        <strong>${d.child_name}</strong> <span class="muted">(${d.device_id})</span>
+        ${d.private_mode ? '<span class="badge">Private Mode</span>' : ''}
+      </div>
+      <button class="secondary" onclick='selectDevice(${JSON.stringify(d)})'>Open</button>
+    </div>
+  `).join("");
+}
+
+async function claimDevice() {
+  const claim_pin = document.getElementById("pinInput").value.trim();
+  const child_name = document.getElementById("nameInput").value.trim() || "My SafeToy";
+  const res = await fetch("/api/devices/claim", {
+    method: "POST", headers: headers(),
+    body: JSON.stringify({ claim_pin, child_name })
+  });
+  const data = await res.json();
+  document.getElementById("claimMsg").textContent = res.ok
+    ? `Linked ${data.child_name} (${data.device_id})!`
+    : (data.error || "Could not link device");
+  if (res.ok) {
+    document.getElementById("pinInput").value = "";
+    loadDevices();
+  }
+}
+
+async function selectDevice(dev) {
+  activeDevice = dev;
+  document.getElementById("devicePanel").classList.remove("hidden");
+  document.getElementById("reportBox").classList.add("hidden");
+  document.getElementById("activeDeviceTitle").textContent = `${dev.child_name} (${dev.device_id})`;
+  document.getElementById("voiceSelect").value = dev.voice || "female";
+  document.getElementById("privateToggle").checked = !!dev.private_mode;
+  await loadConversations();
+}
+
+async function saveSettings() {
+  if (!activeDevice) return;
+  const voice = document.getElementById("voiceSelect").value;
+  const private_mode = document.getElementById("privateToggle").checked;
+  await fetch(`/api/devices/${activeDevice.device_id}/settings`, {
+    method: "PATCH", headers: headers(),
+    body: JSON.stringify({ voice, private_mode })
+  });
+  activeDevice.voice = voice;
+  activeDevice.private_mode = private_mode;
+  loadDevices();
+}
+
+async function loadConversations() {
+  if (!activeDevice) return;
+  const res = await fetch(`/api/devices/${activeDevice.device_id}/conversations`, { headers: headers() });
+  const rows = await res.json();
+  const el = document.getElementById("convList");
+  if (!rows.length) {
+    el.innerHTML = "<p class='muted'>No conversations recorded yet.</p>";
+    return;
+  }
+  el.innerHTML = rows.map(r => `
+    <div class="msg">
+      <div class="row" style="justify-content:space-between;">
+        <span class="muted">${new Date(r.timestamp).toLocaleString()}</span>
+        <div>
+          <span class="badge">${r.emotion || "neutral"}</span>
+          ${r.flag_type ? `<span class="badge flag">Flag: ${r.flag_type}</span>` : ""}
+        </div>
+      </div>
+      <div><strong>Child:</strong> ${r.user_message}</div>
+      <div><strong>SafeToy:</strong> ${r.ai_response}</div>
+    </div>
+  `).join("");
+}
+
+async function clearHistory() {
+  if (!activeDevice || !confirm("Permanently delete all conversations for this toy?")) return;
+  await fetch(`/api/devices/${activeDevice.device_id}/conversations`, { method: "DELETE", headers: headers() });
+  loadConversations();
+}
+
+async function loadReport() {
+  if (!activeDevice) return;
+  const box = document.getElementById("reportBox");
+  const pre = document.getElementById("reportText");
+  box.classList.remove("hidden");
+  pre.textContent = "Generating developmental report...";
+  const res = await fetch(`/api/devices/${activeDevice.device_id}/report`, { headers: headers() });
+  const data = await res.json();
+  pre.textContent = res.ok ? data.report : (data.error || "Could not generate report");
+}
+
+if (token) showDashboard();
+</script>
+</body>
+</html>
